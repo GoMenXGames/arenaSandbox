@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#080c0c">
+  <title>Терминал — наш разговор</title>
+  <link rel="stylesheet" href="style.css?v=terminal-7">
+</head>
+<body>
+  <main class="terminal" aria-label="Терминал чата">
+    <div class="crt-overlay" aria-hidden="true"></div>
+    <div class="terminal-content">
+      <header class="terminal-header">
+        <span>АРХИВ ЛИЧНЫХ РАЗГОВОРОВ <span class="dim">/</span> ТЕРМИНАЛ 01</span>
+        <div class="header-actions"><button id="soundToggle" type="button" aria-pressed="true" title="Включить или выключить звуки">[ ЗВУК: ВКЛ ]</button><button id="soundTest" type="button" title="Проверить звук">[ ПРОВЕРИТЬ ЗВУК ]</button><label class="volume-control" for="volume">ГРОМКОСТЬ <input id="volume" type="range" min="0" max="100" value="65" aria-label="Громкость звуков"></label><button id="ambientToggle" type="button" aria-pressed="false" title="Включить или выключить фоновый звук">[ ФОН: ВЫКЛ ]</button><button id="newChat" type="button" title="Начать новый разговор">[ НОВЫЙ СЕАНС ]</button></div>
+      </header>
+      <section id="boot" class="boot" aria-label="Инициализация терминала" aria-live="polite"></section>
+      <section id="chat" class="chat" aria-label="Разговор" hidden>
+        <div class="screen" id="screen" tabindex="0" aria-label="История разговора">
+          <div class="screen-inner" id="messages">
+            <div class="session-heading"><span>СЕАНС СВЯЗИ ОТКРЫТ.</span><br><span class="dim">────────────────────────────────────────</span></div>
+            <article class="message assistant-message">
+              <div class="message-meta"><span class="avatar" aria-label="Аватар собеседника">[ ◕‿◕ ]</span> ТЕРМИНАЛ <span class="dim">/ СООБЩЕНИЕ 001</span></div>
+              <div class="bubble"><p>Привет. Хорошо, что ты здесь.</p><p>Это наше маленькое пространство. Можно принести сюда идею, задать вопрос или просто рассказать, как проходит день.</p><p>О чём поговорим?</p></div>
+            </article>
+          </div>
+        </div>
+        <div class="composer-wrap">
+          <div id="attachments" class="attachments" aria-live="polite"></div>
+          <form id="chatForm" class="composer">
+            <span class="prompt" aria-hidden="true">[ты@терминал]#</span>
+            <textarea id="input" rows="1" placeholder="Напиши сообщение..." aria-label="Сообщение"></textarea>
+            <label class="attach-button" for="files" title="Прикрепить файлы">[ + ФАЙЛ ]</label>
+            <input id="files" type="file" multiple hidden>
+            <button type="submit" aria-label="Отправить сообщение">[ ОТПРАВИТЬ ↵ ]</button>
+          </form>
+          <div id="soundStatus" class="sound-status" role="status" aria-live="polite"></div><div class="terminal-footer"><span>ENTER — ОТПРАВИТЬ <span class="dim">/</span> SHIFT + ENTER — НОВАЯ СТРОКА</span><span>ЛОКАЛЬНЫЙ РЕЖИМ <span class="status-dot">●</span></span></div>
+        </div>
+      </section>
+    </div>
+  </main>
+  <script src="app.js?v=terminal-10"></script>
+</body>
+</html>
