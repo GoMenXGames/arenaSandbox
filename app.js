@@ -1,3 +1,175 @@
+// A radial displacement map bends the content subtly towards a CRT-like lens.
+// Controls remain ordinary HTML and work if SVG filters are unavailable.
+(() => {
+  const map = document.getElementById('fisheye-map');
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 1024;
+  const context = canvas.getContext('2d');
+  if (!context || !map) return;
+  const image = context.createImageData(canvas.width, canvas.height);
+  for (let y = 0; y < canvas.height; y++) {
+    for (let x = 0; x < canvas.width; x++) {
+      const nx = (x / (canvas.width - 1) - 0.5) * 2;
+      const ny = (y / (canvas.height - 1) - 0.5) * 2;
+      const radius = Math.min(1, Math.sqrt((nx * nx + ny * ny) / 2));
+      const offset = (y * canvas.width + x) * 4;
+      image.data[offset] = 128 + nx * radius * 105;
+      image.data[offset + 1] = 128 + ny * radius * 105;
+      image.data[offset + 2] = 128;
+      image.data[offset + 3] = 255;
+    }
+  }
+  context.putImageData(image, 0, 0);
+  const imageUrl = canvas.toDataURL();
+  map.setAttribute('href', imageUrl);
+  map.setAttributeNS('http://www.w3.org/1999/xlink', 'href', imageUrl);
+  document.documentElement.classList.add('fisheye-ready');
+})();
+
+// Physical-style dial with pointer, touch, and keyboard controls.
+(() => {
+  const dial = document.getElementById('fisheye-dial');
+  const output = document.getElementById('fisheye-value');
+  const displacement = document.getElementById('fisheye-displacement');
+  let value = 40;
+  function setValue(next) {
+    value = Math.max(0, Math.min(100, Math.round(next)));
+    displacement.setAttribute('scale', (value / 100 * 0.45).toFixed(4));
+    dial.style.setProperty('--dial-angle', `${-135 + value * 2.7}deg`);
+    dial.setAttribute('aria-valuenow', String(value));
+    dial.setAttribute('aria-valuetext', `${value}%`);
+    output.textContent = `${value}%`;
+  }
+  function updateFromPointer(event) {
+    const rect = dial.getBoundingClientRect();
+    const x = event.clientX - (rect.left + rect.width / 2);
+    const y = event.clientY - (rect.top + rect.height / 2);
+    if (Math.hypot(x, y) < 3) return;
+    let angle = Math.atan2(x, -y) * 180 / Math.PI;
+    // The lower 90-degree dead zone sticks to the nearest end of the dial.
+    angle = Math.max(-135, Math.min(135, angle));
+    setValue((angle + 135) / 270 * 100);
+  }
+  dial.addEventListener('lens-pointer', event => updateFromPointer(event.detail));
+  dial.addEventListener('pointerdown', event => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    dial.focus();
+    dial.setPointerCapture(event.pointerId);
+    updateFromPointer(event);
+  });
+  dial.addEventListener('pointermove', event => {
+    if (dial.hasPointerCapture(event.pointerId)) updateFromPointer(event);
+  });
+  dial.addEventListener('keydown', event => {
+    const keys = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1, PageUp: 10, PageDown: -10 };
+    if (event.key === 'Home') setValue(0);
+    else if (event.key === 'End') setValue(100);
+    else if (event.key in keys) setValue(value + keys[event.key]);
+    else return;
+    event.preventDefault();
+  });
+  setValue(value);
+})();
+
+// SVG filters only change pixels, not browser hit testing. Map the visible
+// pointer back into the undistorted content before interacting with controls.
+(() => {
+  const content = document.querySelector('.terminal-content');
+  const displacement = document.getElementById('fisheye-displacement');
+  let active = null;
+  let suppressClickUntil = 0;
+
+  function sourcePoint(clientX, clientY) {
+    const rect = content.getBoundingClientRect();
+    const nx = Math.max(-1, Math.min(1, ((clientX - rect.left) / rect.width - 0.5) * 2));
+    const ny = Math.max(-1, Math.min(1, ((clientY - rect.top) / rect.height - 0.5) * 2));
+    const radius = Math.min(1, Math.sqrt((nx * nx + ny * ny) / 2));
+    const scale = Number(displacement.getAttribute('scale')) || 0;
+    return {
+      clientX: clientX + scale * rect.width * ((128 + nx * radius * 105) / 255 - 0.5),
+      clientY: clientY + scale * rect.height * ((128 + ny * radius * 105) / 255 - 0.5)
+    };
+  }
+  function controlAt(point) {
+    const element = document.elementFromPoint(point.clientX, point.clientY);
+    if (!element || !content.contains(element)) return null;
+    let control = element.closest('button, input, textarea, label[for]');
+    if (control && control.tagName === 'LABEL') control = document.getElementById(control.htmlFor);
+    return control && !control.disabled ? control : null;
+  }
+  function adjustControl(control, point) {
+    if (control.id === 'fisheye-dial') {
+      control.dispatchEvent(new CustomEvent('lens-pointer', { detail: point }));
+    } else if (control.type === 'range') {
+      const rect = control.getBoundingClientRect();
+      const inset = Math.min(rect.height / 2, rect.width / 2);
+      const fraction = Math.max(0, Math.min(1, (point.clientX - rect.left - inset) / Math.max(1, rect.width - 2 * inset)));
+      const min = Number(control.min || 0), max = Number(control.max || 100);
+      const step = Number(control.step) || 1;
+      control.value = String(min + Math.round((fraction * (max - min)) / step) * step);
+      control.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+  }
+  document.addEventListener('pointerdown', event => {
+    if (!event.isTrusted || event.button !== 0 || !document.documentElement.classList.contains('fisheye-ready')) return;
+    const bounds = content.getBoundingClientRect();
+    if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) return;
+    const point = sourcePoint(event.clientX, event.clientY);
+    const control = controlAt(point);
+    const originalControl = event.target.closest('button, input, textarea, label[for]');
+    if (!control && !originalControl) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    suppressClickUntil = performance.now() + 1000;
+    if (!control) return;
+    active = { control, pointerId: event.pointerId };
+    document.documentElement.setPointerCapture(event.pointerId);
+    control.focus({ preventScroll: true });
+    if (control.type === 'range' || control.id === 'fisheye-dial') adjustControl(control, point);
+    if (control.tagName === 'TEXTAREA') {
+      const caret = document.caretPositionFromPoint?.(point.clientX, point.clientY);
+      if (caret && caret.offsetNode === control) control.setSelectionRange(caret.offset, caret.offset);
+    }
+  }, true);
+  document.addEventListener('pointermove', event => {
+    if (!active || event.pointerId !== active.pointerId) return;
+    if (active.control.type === 'range' || active.control.id === 'fisheye-dial') adjustControl(active.control, sourcePoint(event.clientX, event.clientY));
+    event.preventDefault();
+  }, true);
+  document.addEventListener('pointerup', event => {
+    if (!active || event.pointerId !== active.pointerId) return;
+    const { control } = active;
+    active = null;
+    const point = sourcePoint(event.clientX, event.clientY);
+    if (control.type === 'range') control.dispatchEvent(new Event('change', { bubbles: true }));
+    else if (control.id !== 'fisheye-dial' && control.tagName !== 'TEXTAREA' && controlAt(point) === control) control.click();
+    event.preventDefault();
+  }, true);
+  document.addEventListener('pointercancel', () => { active = null; }, true);
+  document.addEventListener('click', event => {
+    if (event.isTrusted && event.detail !== 0 && performance.now() < suppressClickUntil) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      suppressClickUntil = 0;
+    }
+  }, true);
+})();
+
+// Font size can be adjusted independently of the lens distortion.
+(() => {
+  const slider = document.getElementById('fontSize');
+  const output = document.getElementById('fontSizeValue');
+  function updateFontSize() {
+    const size = Number(slider.value);
+    document.documentElement.style.setProperty('--chat-font-size', `${size}px`);
+    output.value = String(size);
+    slider.setAttribute('aria-valuetext', `${size} пикселей`);
+  }
+  slider.addEventListener('input', updateFontSize);
+  updateFontSize();
+})();
+
 // Web Audio keeps all sounds local, subtle, and independent of external assets.
 const soundToggle = document.getElementById('soundToggle');
 const ambientToggle = document.getElementById('ambientToggle');
